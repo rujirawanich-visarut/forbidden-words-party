@@ -1,7 +1,8 @@
 'use strict';
 
 (() => {
-  let ws = null;
+  let transport = null;
+  let transportMode = 'lan';
   let state = null;
   let includeSecrets = false;
   let soundEnabled = true;
@@ -9,6 +10,7 @@
   let pendingKillVictimId = null;
   let lastEventId = null;
   let toastTimer = null;
+  let currentQrUrl = '';
 
   // DOM refs
   const $ = (id) => document.getElementById(id);
@@ -139,7 +141,7 @@
       .replace(/"/g, '&quot;');
   }
 
-  // ---- Load LAN Info & QR Code ----
+  // ---- Load LAN Info & QR Code (LAN mode) ----
   async function loadNetworkInfo(selectedIp = '') {
     try {
       const qs = selectedIp ? `?ip=${encodeURIComponent(selectedIp)}` : '';
@@ -163,46 +165,79 @@
         )
         .join('');
     } catch {
-      $('join-url-text').textContent = `${window.location.origin}/play`;
+      const fallbackUrl = `${window.location.origin}/play`;
+      $('join-url-text').textContent = fallbackUrl;
+      $('qr-container').innerHTML = window.GameTransport.generateQrSvg(fallbackUrl);
     }
   }
 
-  // ---- WebSocket Connection ----
+  // ---- Render Firebase Multi-Room QR & Code ----
+  function updateFirebaseRoomCard(roomCode) {
+    if (!roomCode) return;
+    $('room-code-box').classList.remove('hidden');
+    $('room-code-value').textContent = roomCode;
+    $('lan-ip-group').classList.add('hidden');
+    $('backend-badge').classList.remove('hidden');
+    $('join-help-text').textContent =
+      'เพื่อนสแกน QR หรือพิมพ์รหัสห้อง 4 ตัวนี้จากเน็ต 4G/5G หรือ Wi-Fi ไหนก็ได้เลย!';
+
+    const joinUrl = `${window.location.origin}/play?room=${encodeURIComponent(roomCode)}`;
+    if (joinUrl !== currentQrUrl) {
+      currentQrUrl = joinUrl;
+      $('join-url-text').textContent = joinUrl;
+      $('join-url-text').dataset.url = joinUrl;
+      $('qr-container').innerHTML = window.GameTransport.generateQrSvg(joinUrl);
+      $('btn-open-player-test').href = `/play?room=${encodeURIComponent(roomCode)}`;
+    }
+  }
+
+  // ---- Unified Transport (LAN WebSocket or Firebase RTDB) ----
   function send(msg) {
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify(msg));
+    if (transport) {
+      transport.send(msg);
     }
   }
 
-  function connectWs() {
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    ws = new WebSocket(`${proto}//${window.location.host}`);
+  async function initTransport() {
+    try {
+      const res = await window.GameTransport.createTransport('host', {
+        onConnection: (_ok, text) => {
+          $('host-status-sub').textContent = text;
+        },
+        onState: (newState) => {
+          handleStateUpdate(newState);
+        },
+        onTick: (remainingSec, timerPaused) => {
+          updateTimerUI(remainingSec, timerPaused);
+        },
+        onToast: (message) => showToast(message),
+        onError: (message) => showToast(message, true),
+      });
 
-    ws.addEventListener('open', () => {
-      $('host-status-sub').textContent = 'เชื่อมต่อ Local Server แล้ว · พร้อมเล่น!';
-      send({ type: 'host:init', includeSecrets });
-    });
+      transportMode = res.mode;
+      transport = res.transport;
 
-    ws.addEventListener('message', (event) => {
-      const msg = JSON.parse(event.data);
-      if (msg.type === 'state') {
-        handleStateUpdate(msg.state);
-      } else if (msg.type === 'tick') {
-        updateTimerUI(msg.remainingSec, msg.timerPaused);
-      } else if (msg.type === 'error') {
-        showToast(msg.message, true);
+      if (res.mode === 'lan') {
+        loadNetworkInfo();
+      } else if (res.mode === 'firebase') {
+        updateFirebaseRoomCard(res.roomCode);
+      } else {
+        $('host-status-sub').textContent = 'ยังไม่ได้ตั้งค่า Firebase RTDB';
+        $('firebase-setup-modal').classList.remove('hidden');
       }
-    });
-
-    ws.addEventListener('close', () => {
-      $('host-status-sub').textContent = 'ขาดการเชื่อมต่อ · กำลังต่อใหม่...';
-      setTimeout(connectWs, 1500);
-    });
+    } catch (err) {
+      $('host-status-sub').textContent = 'เชื่อมต่อไม่สำเร็จ';
+      showToast(err.message || 'ไม่สามารถเชื่อมต่อ Firebase ได้', true);
+    }
   }
 
   function handleStateUpdate(newState) {
     const prevEventId = lastEventId;
     state = newState;
+
+    if (state.backend === 'firebase' && state.roomCode) {
+      updateFirebaseRoomCard(state.roomCode);
+    }
 
     if (state.lastEvent && state.lastEvent.id !== prevEventId) {
       lastEventId = state.lastEvent.id;
@@ -711,7 +746,12 @@
     }
   });
 
+  $('btn-new-room').addEventListener('click', () => {
+    if (window.confirm('สร้างรหัสห้องใหม่? (ผู้เล่นเดิมจะต้องสแกน QR ห้องใหม่)')) {
+      send({ type: 'host:new_room' });
+    }
+  });
+
   // Boot
-  loadNetworkInfo();
-  connectWs();
+  initTransport();
 })();

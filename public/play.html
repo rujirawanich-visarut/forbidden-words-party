@@ -36,6 +36,19 @@
         </div>
 
         <form id="join-form" class="stack-md">
+          <div class="stack-sm hidden" id="room-code-field">
+            <label for="input-room" style="font-weight: 700; font-size: 0.92rem;">รหัสห้อง (ดูจากจอ Host)</label>
+            <input
+              type="text"
+              id="input-room"
+              class="input"
+              placeholder="เช่น NY27"
+              maxlength="6"
+              autocomplete="off"
+              style="text-transform: uppercase; letter-spacing: 0.14em; font-family: var(--font-mono); font-weight: 800; text-align: center; font-size: 1.2rem;"
+            />
+          </div>
+
           <div class="stack-sm">
             <label for="input-name" style="font-weight: 700; font-size: 0.92rem;">ชื่อเล่นของคุณ</label>
             <input
@@ -233,6 +246,9 @@
 
   <div id="toast" class="toast hidden"></div>
 
+  <script src="/word-packs.js"></script>
+  <script src="/firebase-config.js"></script>
+  <script src="/transport.js"></script>
   <script src="/play.js"></script>
 </body>
 </html>

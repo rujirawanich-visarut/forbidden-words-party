@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "default": "lumei-celestia"
+  },
+  "targets": {
+    "lumei-celestia": {
+      "hosting": {
+        "party": [
+          "lumei-forbidden-words"
+        ]
+      }
+    }
+  }
+}

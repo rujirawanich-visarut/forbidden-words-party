@@ -39,21 +39,34 @@
     <section id="view-lobby" class="host-lobby-grid">
       <!-- Left: QR Code & Network Card -->
       <aside class="card stack-md">
-        <div>
-          <span class="eyebrow">SCAN TO JOIN</span>
-          <h1 style="font-size: 1.45rem; margin-top: 2px;">สแกน QR เข้าห้อง</h1>
-          <p class="muted" style="font-size: 0.86rem; margin-top: 4px;">
-            ให้ทุกคนต่อ Wi-Fi หรือ Hotspot วงเดียวกัน แล้วสแกนเข้าเล่นผ่านเบราว์เซอร์ได้เลย
-          </p>
+        <div class="row-between" style="align-items: flex-start;">
+          <div>
+            <span class="eyebrow" id="join-eyebrow">SCAN TO JOIN</span>
+            <h1 style="font-size: 1.45rem; margin-top: 2px;">สแกน QR เข้าห้อง</h1>
+          </div>
+          <span class="badge badge-emerald hidden" id="backend-badge">Firebase Web</span>
+        </div>
+
+        <p class="muted" id="join-help-text" style="font-size: 0.86rem;">
+          ให้ทุกคนต่อ Wi-Fi หรือ Hotspot วงเดียวกัน แล้วสแกนเข้าเล่นผ่านเบราว์เซอร์ได้เลย
+        </p>
+
+        <!-- Firebase Multi-Room Code Box -->
+        <div id="room-code-box" class="hidden" style="background: var(--bg-dark); border: 1px solid var(--gold); border-radius: 14px; padding: 12px 14px; text-align: center;">
+          <div class="muted" style="font-size: 0.76rem; letter-spacing: 0.08em;">รหัสห้อง (ROOM CODE)</div>
+          <div id="room-code-value" style="font-family: var(--font-mono); font-size: 2.1rem; font-weight: 900; letter-spacing: 0.18em; color: var(--gold); line-height: 1.2;">----</div>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-new-room" style="margin-top: 6px;">
+            🔄 สร้างห้องใหม่
+          </button>
         </div>
 
         <div class="qr-frame" id="qr-container" style="margin: 4px 0;">
           <span style="color: #555; font-size: 0.88rem;">กำลังสร้าง QR Code...</span>
         </div>
 
-        <div class="url-box" id="join-url-text">กำลังตรวจหา IP...</div>
+        <div class="url-box" id="join-url-text">กำลังตรวจหาลิงก์ห้อง...</div>
 
-        <div class="stack-sm">
+        <div class="stack-sm" id="lan-ip-group">
           <label for="ip-select" class="muted" style="font-size: 0.8rem;">เปลี่ยน Network / IP (ถ้าสแกนไม่ติด):</label>
           <select id="ip-select" class="select"></select>
         </div>
@@ -62,7 +75,7 @@
           <button type="button" class="btn btn-secondary btn-sm btn-block" id="btn-copy-url" style="white-space: nowrap;">
             คัดลอกลิงก์
           </button>
-          <a href="/play" target="_blank" class="btn btn-ghost btn-sm btn-block" style="white-space: nowrap;">
+          <a href="/play" target="_blank" class="btn btn-ghost btn-sm btn-block" id="btn-open-player-test" style="white-space: nowrap;">
             เปิดจอผู้เล่น ↗
           </a>
         </div>
@@ -274,8 +287,32 @@
     </div>
   </div>
 
+  <div id="firebase-setup-modal" class="modal-backdrop hidden">
+    <div class="modal-panel stack-md">
+      <div>
+        <span class="eyebrow">FIREBASE SETUP</span>
+        <h3 style="font-size: 1.25rem; margin-top: 2px;">ยังไม่ได้เชื่อมต่อ Firebase RTDB</h3>
+        <p class="muted" style="font-size: 0.88rem; margin-top: 6px;">
+          หากเปิดเว็บนี้แบบ Static บน Firebase Hosting ของ <code>lumei-celestia</code> กรุณาเปิดใช้:
+        </p>
+      </div>
+      <ol style="margin: 0; padding-left: 20px; font-size: 0.88rem; color: var(--text-dark-secondary); line-height: 1.65;">
+        <li><strong>Authentication</strong> → เปิด Sign-in method แบบ <strong>Anonymous</strong></li>
+        <li><strong>Realtime Database</strong> → สร้างฐานข้อมูล (Spark Plan ฟรี) และ deploy <code>database.rules.json</code></li>
+        <li>เพิ่ม Web App ใน Project Settings (หรือใส่ค่าใน <code>public/firebase-config.js</code>)</li>
+      </ol>
+      <p class="muted" style="font-size: 0.82rem;">
+        หรือถ้าจะเล่นแบบ Local Wi-Fi ที่บ้าน ให้รัน <code>npm start</code> บนเครื่องแล้วเปิด <code>http://localhost:3000/host</code>
+      </p>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
+  <script src="/vendor/qrcode-gen.js"></script>
+  <script src="/word-packs.js"></script>
+  <script src="/firebase-config.js"></script>
+  <script src="/transport.js"></script>
   <script src="/host.js"></script>
 </body>
 </html>

@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "deploy:firebase": "firebase deploy --only hosting:party,database"
   },
   "keywords": [
     "party-game",
@@ -21,6 +22,7 @@
   },
   "dependencies": {
     "qrcode": "^1.5.4",
+    "qrcode-generator": "^2.0.4",
     "ws": "^8.18.0"
   }
 }

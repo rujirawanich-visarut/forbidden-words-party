@@ -1,7 +1,7 @@
 'use strict';
 
 (() => {
-  const DEFAULT_AVATARS = [
+  const DEFAULT_AVATARS = (window.WordPacks && window.WordPacks.AVATARS) || [
     '🦊', '🐻', '🐼', '🐯', '🦁', '🐸', '🐙', '🦄',
     '🐶', '🐱', '🐰', '🦉', '🦖', '🐲', '🦩', '🐝',
   ];
@@ -10,9 +10,11 @@
     token: 'fw_player_token_v1',
     name: 'fw_player_name_v1',
     avatar: 'fw_player_avatar_v1',
+    room: 'fw_player_room_v1',
   };
 
-  let ws = null;
+  let transport = null;
+  let transportMode = 'lan';
   let state = null;
   let joined = false;
   let selectedAvatar =
@@ -85,59 +87,94 @@
   }
 
   function send(msg) {
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify(msg));
+    if (transport) {
+      transport.send(msg);
     }
   }
 
-  function connectWs() {
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    ws = new WebSocket(`${proto}//${window.location.host}`);
+  async function initTransport() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlRoom = window.GameTransport.cleanRoomCode(urlParams.get('room'));
+    const savedRoom = window.GameTransport.cleanRoomCode(localStorage.getItem(STORAGE_KEYS.room));
+    const prefillRoom = urlRoom || savedRoom;
+    if (prefillRoom) {
+      $('input-room').value = prefillRoom;
+    }
 
-    ws.addEventListener('open', () => {
-      const savedToken = localStorage.getItem(STORAGE_KEYS.token);
-      const savedName = localStorage.getItem(STORAGE_KEYS.name);
-      if (savedToken && savedName) {
-        send({
-          type: 'player:join',
-          token: savedToken,
-          name: savedName,
-          avatar: selectedAvatar,
-        });
-      }
-    });
-
-    ws.addEventListener('message', (event) => {
-      const msg = JSON.parse(event.data);
-      if (msg.type === 'joined') {
-        joined = true;
-        localStorage.setItem(STORAGE_KEYS.token, msg.token);
-      } else if (msg.type === 'state') {
-        const prevPhase = state ? state.phase : null;
-        state = msg.state;
-        if (prevPhase && prevPhase !== state.phase) {
-          vibrate(80);
-          closeForeheadFullscreen();
+    try {
+      let socketReadyFired = false;
+      const tryAutoRejoin = () => {
+        if (!transport) return;
+        const savedToken = localStorage.getItem(STORAGE_KEYS.token);
+        const savedName = localStorage.getItem(STORAGE_KEYS.name);
+        if (transportMode === 'lan' && savedToken && savedName) {
+          send({
+            type: 'player:join',
+            token: savedToken,
+            name: savedName,
+            avatar: selectedAvatar,
+          });
+        } else if (transportMode === 'firebase' && urlRoom && savedName && savedToken) {
+          send({
+            type: 'player:join',
+            roomCode: urlRoom,
+            token: savedToken,
+            name: savedName,
+            avatar: selectedAvatar,
+          });
         }
-        render();
-      } else if (msg.type === 'tick') {
-        updateMobileTimer(msg.remainingSec);
-      } else if (msg.type === 'toast') {
-        showToast(msg.message);
-      } else if (msg.type === 'kicked') {
-        joined = false;
-        state = null;
-        localStorage.removeItem(STORAGE_KEYS.token);
-        showToast(msg.message, true);
-        render();
-      } else if (msg.type === 'error') {
-        showToast(msg.message, true);
-      }
-    });
+      };
 
-    ws.addEventListener('close', () => {
-      setTimeout(connectWs, 1500);
-    });
+      const res = await window.GameTransport.createTransport('player', {
+        onSocketReady: () => {
+          socketReadyFired = true;
+          tryAutoRejoin();
+        },
+        onJoined: (msg) => {
+          joined = true;
+          if (msg.token) localStorage.setItem(STORAGE_KEYS.token, msg.token);
+          if (msg.roomCode) localStorage.setItem(STORAGE_KEYS.room, msg.roomCode);
+        },
+        onState: (newState) => {
+          const prevPhase = state ? state.phase : null;
+          state = newState;
+          if (prevPhase && prevPhase !== state.phase) {
+            vibrate(80);
+            closeForeheadFullscreen();
+          }
+          render();
+        },
+        onTick: (remainingSec) => {
+          updateMobileTimer(remainingSec);
+        },
+        onToast: (message) => showToast(message),
+        onKicked: (message) => {
+          joined = false;
+          state = null;
+          localStorage.removeItem(STORAGE_KEYS.token);
+          showToast(message, true);
+          render();
+        },
+        onError: (message) => showToast(message, true),
+      });
+
+      transportMode = res.mode;
+      transport = res.transport;
+
+      if (res.mode === 'firebase') {
+        $('room-code-field').classList.remove('hidden');
+        $('input-room').required = true;
+        $('player-header-sub').textContent = urlRoom ? `ห้อง ${urlRoom} · Firebase Web` : 'Firebase Web Party';
+      } else if (res.mode === 'unconfigured') {
+        showToast('ยังไม่ได้เปิดใช้งาน Firebase RTDB บนเว็บนี้', true);
+      }
+
+      if (socketReadyFired) {
+        tryAutoRejoin();
+      }
+    } catch (err) {
+      showToast(err.message || 'ไม่สามารถเชื่อมต่อห้องได้', true);
+    }
   }
 
   function updateMobileTimer(remainingSec) {
@@ -173,14 +210,17 @@
 
     if (!isJoined) {
       $('player-header-name').textContent = 'คำต้องห้าม';
-      $('player-header-sub').textContent = 'ปาร์ตี้ปีใหม่ LAN';
+      $('player-header-sub').textContent =
+        transportMode === 'firebase' ? 'ปาร์ตี้ปีใหม่ Web' : 'ปาร์ตี้ปีใหม่ LAN';
       $('player-score-badge').classList.add('hidden');
       $('mobile-timer').classList.add('hidden');
       return;
     }
 
     $('player-header-name').textContent = `${self.avatar} ${self.name}`;
-    $('player-header-sub').textContent = state.round > 0 ? `รอบที่ ${state.round}` : 'รอเริ่มเกม';
+    const roomPrefix = state.roomCode ? `ห้อง ${state.roomCode} · ` : '';
+    $('player-header-sub').textContent =
+      state.round > 0 ? `${roomPrefix}รอบที่ ${state.round}` : `${roomPrefix}รอเริ่มเกม`;
     $('player-score-badge').classList.remove('hidden');
     $('player-score-badge').textContent = `${self.score} คะแนน`;
     updateMobileTimer(state.remainingSec);
@@ -417,10 +457,18 @@
     e.preventDefault();
     const name = $('input-name').value.trim();
     if (!name) return;
+    const roomCode = window.GameTransport.cleanRoomCode($('input-room').value);
+    if (transportMode === 'firebase' && roomCode.length < 4) {
+      showToast('กรุณาใส่รหัสห้อง 4 ตัวอักษรจากจอ Host', true);
+      $('input-room').focus();
+      return;
+    }
     localStorage.setItem(STORAGE_KEYS.name, name);
     localStorage.setItem(STORAGE_KEYS.avatar, selectedAvatar);
+    if (roomCode) localStorage.setItem(STORAGE_KEYS.room, roomCode);
     send({
       type: 'player:join',
+      roomCode: roomCode || undefined,
       token: localStorage.getItem(STORAGE_KEYS.token) || undefined,
       name,
       avatar: selectedAvatar,
@@ -480,5 +528,5 @@
   if (savedName) $('input-name').value = savedName;
 
   renderAvatarPicker();
-  connectWs();
+  initTransport();
 })();
