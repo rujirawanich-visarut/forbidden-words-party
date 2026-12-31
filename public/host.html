@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Host จอคุมเกม — คำต้องห้าม ปาร์ตี้ปีใหม่</title>
+  <meta name="description" content="หน้าจอ Host สำหรับคุมเกมคำต้องห้าม แสดง QR Code เลือกหมวดคำ จับเวลา บันทึก Kill และนับคะแนน" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="theme-host">
+  <canvas id="confetti-canvas"></canvas>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">ห้าม</div>
+      <div>
+        <div class="brand-title">คำต้องห้าม · ปาร์ตี้ปีใหม่</div>
+        <div class="brand-sub" id="host-status-sub">กำลังเชื่อมต่อเซิร์ฟเวอร์...</div>
+      </div>
+    </div>
+
+    <div class="row" style="flex-wrap: wrap;">
+      <span class="badge badge-gold" id="round-badge">รอบที่ 0</span>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-secrets" title="สลับการซ่อน/แสดงคำบนจอ Host">
+        🔒 ซ่อนคำบนจอ (โหมดทีวี)
+      </button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-sound">
+        🔊 เสียง: เปิด
+      </button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-scores">
+        รีเซ็ตคะแนน
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== LOBBY VIEW ==================== -->
+    <section id="view-lobby" class="host-lobby-grid">
+      <!-- Left: QR Code & Network Card -->
+      <aside class="card stack-md">
+        <div>
+          <span class="eyebrow">SCAN TO JOIN</span>
+          <h1 style="font-size: 1.45rem; margin-top: 2px;">สแกน QR เข้าห้อง</h1>
+          <p class="muted" style="font-size: 0.86rem; margin-top: 4px;">
+            ให้ทุกคนต่อ Wi-Fi หรือ Hotspot วงเดียวกัน แล้วสแกนเข้าเล่นผ่านเบราว์เซอร์ได้เลย
+          </p>
+        </div>
+
+        <div class="qr-frame" id="qr-container" style="margin: 4px 0;">
+          <span style="color: #555; font-size: 0.88rem;">กำลังสร้าง QR Code...</span>
+        </div>
+
+        <div class="url-box" id="join-url-text">กำลังตรวจหา IP...</div>
+
+        <div class="stack-sm">
+          <label for="ip-select" class="muted" style="font-size: 0.8rem;">เปลี่ยน Network / IP (ถ้าสแกนไม่ติด):</label>
+          <select id="ip-select" class="select"></select>
+        </div>
+
+        <div class="row">
+          <button type="button" class="btn btn-secondary btn-sm btn-block" id="btn-copy-url" style="white-space: nowrap;">
+            คัดลอกลิงก์
+          </button>
+          <a href="/play" target="_blank" class="btn btn-ghost btn-sm btn-block" style="white-space: nowrap;">
+            เปิดจอผู้เล่น ↗
+          </a>
+        </div>
+      </aside>
+
+      <!-- Right: Players + Settings -->
+      <div class="stack-lg">
+        <!-- Connected Players -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">ผู้เล่นในห้อง (<span id="lobby-player-count">0</span> คน)</h2>
+              <p class="muted" style="font-size: 0.84rem;">ต้องมีอย่างน้อย 2 คนจึงจะเริ่มรอบได้</p>
+            </div>
+            <button type="button" class="btn btn-primary btn-lg" id="btn-start-round" disabled>
+              เริ่มรอบที่ 1 🎉
+            </button>
+          </div>
+          <div id="lobby-roster" class="roster-grid"></div>
+          <p id="lobby-empty-hint" class="muted" style="text-align: center; padding: 24px 0;">
+            ยังไม่มีผู้เล่นเข้าห้อง — ลองสแกน QR Code ด้านซ้ายจากมือถือได้เลย!
+          </p>
+        </div>
+
+        <!-- Settings Card -->
+        <div class="card stack-lg">
+          <div class="card-header" style="margin-bottom: 0;">
+            <h2 class="card-title">ตั้งค่าเกม &amp; หมวดคำต้องห้าม</h2>
+            <span class="badge badge-emerald" id="pool-count-badge">คลังคำ: 0 คำ</span>
+          </div>
+
+          <!-- Word Packs -->
+          <div class="stack-sm">
+            <div class="eyebrow">เลือกหมวดคำ (เลือกผสมกันได้)</div>
+            <div id="pack-grid" class="pack-grid"></div>
+          </div>
+
+          <!-- Custom Words -->
+          <div class="stack-sm">
+            <div class="row-between">
+              <div class="eyebrow">คำพิเศษของวงเรา (<span id="custom-word-count">0</span> คำ)</div>
+              <span class="muted" style="font-size: 0.8rem;">เพื่อนสามารถแอบพิมพ์เพิ่มจากมือถือได้ด้วย!</span>
+            </div>
+            <form id="custom-word-form" class="row">
+              <input type="text" id="custom-word-input" class="input" placeholder="เพิ่มคำฮิตเฉพาะกลุ่ม เช่น ชื่อเพื่อน, คำติดปาก..." maxlength="40" />
+              <button type="submit" class="btn btn-secondary" style="flex-shrink: 0;">+ เพิ่มคำ</button>
+            </form>
+            <div id="custom-word-tags" class="tag-list"></div>
+          </div>
+
+          <!-- Play Mode & Timer -->
+          <div class="row-between" style="align-items: flex-start; gap: 20px;">
+            <div class="stack-sm" style="flex: 1; min-width: 240px;">
+              <div class="eyebrow">โหมดการแสดงคำบนมือถือ</div>
+              <div class="seg-group" id="mode-seg">
+                <button type="button" class="seg-btn" data-mode="secret">
+                  🙈 ซ่อนคำตัวเอง เห็นคำเพื่อน (แนะนำ)
+                </button>
+                <button type="button" class="seg-btn" data-mode="forehead">
+                  📱 แปะหน้าผาก (สไตล์ต้นฉบับ)
+                </button>
+              </div>
+            </div>
+
+            <div class="stack-sm" style="flex: 1; min-width: 240px;">
+              <div class="eyebrow">เวลาต่อรอบ</div>
+              <div class="seg-group" id="duration-seg">
+                <button type="button" class="seg-btn" data-sec="180">3 นาที</button>
+                <button type="button" class="seg-btn" data-sec="300">5 นาที</button>
+                <button type="button" class="seg-btn" data-sec="420">7 นาที</button>
+                <button type="button" class="seg-btn" data-sec="600">10 นาที</button>
+                <button type="button" class="seg-btn" data-sec="0">ไม่จับเวลา</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row-between" style="padding-top: 8px; border-top: 1px solid var(--border-dark);">
+            <div>
+              <div style="font-weight: 700; font-size: 0.94rem;">อนุญาตให้ผู้เล่นกดแจ้ง Kill จากมือถือได้</div>
+              <div class="muted" style="font-size: 0.82rem;">ถ้าเปิดไว้ เพื่อนทุกคนแตะการ์ดเพื่อแจ้งคนหลุดได้ทันที (Host กด Undo ยกเลิกได้เสมอ)</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-player-kill">
+              เปิดอยู่
+            </button>
+          </div>
+        </div>
+
+        <!-- Overall Leaderboard in Lobby (visible after Round 1) -->
+        <div class="card hidden" id="lobby-leaderboard-card">
+          <div class="card-header">
+            <h2 class="card-title">🏆 ตารางคะแนนสะสม</h2>
+          </div>
+          <div id="lobby-leaderboard" class="stack-sm"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PLAYING VIEW ==================== -->
+    <section id="view-playing" class="stack-lg hidden">
+      <div class="timer-banner">
+        <div>
+          <span class="eyebrow" id="playing-mode-label">กำลังแข่งขัน · โหมดซ่อนคำตัวเอง</span>
+          <div class="timer-display" id="host-timer">05:00</div>
+          <div class="muted" id="survivor-summary" style="font-size: 0.9rem;">เหลือผู้รอดชีวิต 0 คน</div>
+        </div>
+
+        <div class="row" style="flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary" id="btn-pause-timer">⏸ พักเวลา</button>
+          <button type="button" class="btn btn-secondary" id="btn-add-minute">+1 นาที</button>
+          <button type="button" class="btn btn-primary btn-lg" id="btn-enter-guessing">
+            หมดเวลา / เข้าช่วงทายคำ →
+          </button>
+        </div>
+      </div>
+
+      <div class="host-play-grid">
+        <!-- Players Arena -->
+        <div class="stack-md">
+          <div class="row-between">
+            <h2 class="card-title">ผู้เล่นในรอบนี้</h2>
+            <span class="muted" style="font-size: 0.84rem;">คลิก "หลุดพูดคำ!" เมื่อมีคนเผลอพูดคำต้องห้าม</span>
+          </div>
+          <div id="arena-grid" class="arena-grid"></div>
+        </div>
+
+        <!-- Kill Feed Sidebar -->
+        <aside class="card stack-md">
+          <div class="card-header" style="margin-bottom: 0;">
+            <h3 class="card-title">🎯 บันทึกการ Kill</h3>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-undo-kill">↩ ยกเลิกล่าสุด</button>
+          </div>
+          <div id="kill-feed" class="feed-list"></div>
+          <p id="kill-feed-empty" class="muted" style="font-size: 0.88rem; text-align: center; padding: 14px 0;">
+            ยังไม่มีใครหลุดพูดคำต้องห้ามในรอบนี้...
+          </p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== GUESSING VIEW ==================== -->
+    <section id="view-guessing" class="stack-lg hidden">
+      <div class="card stack-md" style="text-align: center; padding: 30px;">
+        <span class="eyebrow">FINAL GUESSING PHASE</span>
+        <h1 style="font-size: 2rem;">ช่วงทายคำต้องห้าม!</h1>
+        <p class="muted" style="max-width: 560px; margin: 0 auto;">
+          ผู้ที่ยังเหลือรอดทุกคนกำลังพิมพ์คำทายบนมือถือของตัวเอง (ทายถูก +2 คะแนน, รอดชีวิต +1 คะแนน)
+        </p>
+
+        <div id="guessing-status-grid" class="roster-grid" style="margin-top: 12px; text-align: left;"></div>
+
+        <div class="row" style="justify-content: center; margin-top: 16px;">
+          <button type="button" class="btn btn-primary btn-lg" id="btn-enter-reveal">
+            เปิดเฉลยคำต้องห้ามทั้งหมด! 🎊
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== REVEAL & GRADING VIEW ==================== -->
+    <section id="view-reveal" class="stack-lg hidden">
+      <div class="card stack-md">
+        <div class="card-header">
+          <div>
+            <span class="eyebrow">ROUND REVEAL &amp; SCORING</span>
+            <h1 style="font-size: 1.7rem;">เฉลยคำต้องห้าม รอบที่ <span id="reveal-round-num">1</span></h1>
+            <p class="muted" style="font-size: 0.88rem;" id="reveal-subtitle">
+              ตรวจสอบคำทายของผู้รอดชีวิต สามารถกดปรับ ถูก/ผิด ได้ แล้วกดยืนยันคะแนนจบรอบ
+            </p>
+          </div>
+          <div class="row" style="flex-wrap: wrap;">
+            <button type="button" class="btn btn-success btn-lg" id="btn-finalize-round">
+              ✓ ยืนยันคะแนนจบรอบนี้
+            </button>
+            <button type="button" class="btn btn-primary btn-lg hidden" id="btn-next-round">
+              เริ่มรอบถัดไป 🎉
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-back-lobby">
+              กลับหน้า Lobby
+            </button>
+          </div>
+        </div>
+
+        <div id="reveal-grid" class="reveal-grid"></div>
+      </div>
+
+      <div class="card stack-md">
+        <div class="card-header" style="margin-bottom: 0;">
+          <h2 class="card-title">🏆 ตารางคะแนนล่าสุด</h2>
+        </div>
+        <div id="reveal-leaderboard" class="stack-sm"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== KILL MODAL ==================== -->
+  <div id="kill-modal" class="modal-backdrop hidden">
+    <div class="modal-panel stack-md">
+      <div>
+        <span class="eyebrow" style="color: var(--crimson);">RECORD KILL</span>
+        <h3 style="font-size: 1.25rem; margin-top: 2px;">
+          <span id="kill-modal-victim-name">ชื่อผู้เล่น</span> หลุดพูดคำต้องห้าม!
+        </h3>
+        <p class="muted" style="font-size: 0.86rem; margin-top: 4px;">
+          เลือกคนที่หลอกล่อสำเร็จ (+<span id="kill-modal-pts">2</span> คะแนน)
+        </p>
+      </div>
+      <div id="kill-modal-options" class="killer-list"></div>
+      <button type="button" class="btn btn-ghost btn-block" id="btn-close-kill-modal">ยกเลิก</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/host.js"></script>
+</body>
+</html>

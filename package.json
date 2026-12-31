@@ -1,0 +1,26 @@
+{
+  "name": "forbidden-words-party",
+  "version": "1.0.0",
+  "description": "เกมคำต้องห้าม (Forbidden Words) Local LAN Party Game — รัน Local Server ยิงคำต้องห้ามเข้ามือถือผ่าน QR Code ไม่ต้องลงแอป",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "keywords": [
+    "party-game",
+    "forbidden-words",
+    "lan-game",
+    "websocket",
+    "thai"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "ws": "^8.18.0"
+  }
+}

@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>คำต้องห้าม — มือถือผู้เล่น</title>
+  <meta name="description" content="หน้าจอมือถือสำหรับเล่นเกมคำต้องห้าม Local LAN Party" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="theme-player">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">ห้าม</div>
+      <div>
+        <div class="brand-title" id="player-header-name">คำต้องห้าม</div>
+        <div class="brand-sub" id="player-header-sub">ปาร์ตี้ปีใหม่ LAN</div>
+      </div>
+    </div>
+    <div class="row" style="gap: 8px;">
+      <div class="mobile-timer hidden" id="mobile-timer">05:00</div>
+      <span class="badge badge-gold hidden" id="player-score-badge">0 pts</span>
+    </div>
+  </header>
+
+  <main class="container-narrow">
+    <!-- ==================== JOIN VIEW ==================== -->
+    <section id="view-join" class="stack-lg">
+      <div class="card stack-md">
+        <div>
+          <span class="eyebrow">WELCOME TO THE PARTY</span>
+          <h1 style="font-size: 1.55rem; margin-top: 2px;">เข้าห้องเกมคำต้องห้าม</h1>
+          <p class="muted" style="font-size: 0.9rem; margin-top: 4px;">
+            ตั้งชื่อเล่นและเลือกอวาตาร์ของคุณ เพื่อเริ่มเล่นกับเพื่อนในวง
+          </p>
+        </div>
+
+        <form id="join-form" class="stack-md">
+          <div class="stack-sm">
+            <label for="input-name" style="font-weight: 700; font-size: 0.92rem;">ชื่อเล่นของคุณ</label>
+            <input
+              type="text"
+              id="input-name"
+              class="input"
+              placeholder="เช่น เหว่ง, เติ๊ด, มายด์..."
+              maxlength="20"
+              required
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="stack-sm">
+            <div style="font-weight: 700; font-size: 0.92rem;">เลือกอวาตาร์</div>
+            <div id="avatar-picker" class="avatar-picker"></div>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-lg btn-block" id="btn-join">
+            เข้าห้องปาร์ตี้ 🎉
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== LOBBY VIEW ==================== -->
+    <section id="view-lobby" class="stack-md hidden">
+      <div class="card stack-sm" style="text-align: center;">
+        <div style="font-size: 2.6rem;" id="lobby-self-avatar">🦊</div>
+        <h2 style="font-size: 1.3rem;" id="lobby-self-name">ผู้เล่น</h2>
+        <div class="muted" style="font-size: 0.9rem;">รอ Host กดเริ่มเกมบนจอใหญ่...</div>
+      </div>
+
+      <!-- Secretly drop custom word -->
+      <div class="card stack-sm">
+        <div style="font-weight: 700;">🤫 แอบหย่อนคำต้องห้ามลงกองกลาง</div>
+        <p class="muted" style="font-size: 0.84rem;">
+          ใส่คำติดปากเพื่อนหรือมุกเฉพาะกลุ่มลงกองคำได้ (มีคำพิเศษในกองแล้ว <span id="player-custom-count">0</span> คำ)
+        </p>
+        <form id="player-custom-form" class="row">
+          <input
+            type="text"
+            id="player-custom-input"
+            class="input"
+            placeholder="พิมพ์คำลับที่นี่..."
+            maxlength="40"
+            autocomplete="off"
+          />
+          <button type="submit" class="btn btn-secondary" style="flex-shrink: 0;">หย่อนคำ</button>
+        </form>
+      </div>
+
+      <div class="card stack-sm">
+        <div class="row-between">
+          <div style="font-weight: 700;">เพื่อนในห้อง (<span id="mobile-lobby-count">0</span> คน)</div>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-switch-user">เปลี่ยนชื่อ</button>
+        </div>
+        <div id="mobile-lobby-list" class="stack-sm"></div>
+      </div>
+    </section>
+
+    <!-- ==================== PLAYING VIEW ==================== -->
+    <section id="view-playing" class="stack-md hidden">
+      <!-- Secret Mode: Own hidden card + Friends' words -->
+      <div id="secret-mode-container" class="stack-md">
+        <div class="self-secret-card" id="self-secret-card">
+          <div class="eyebrow" id="self-secret-label">คำต้องห้ามของคุณ</div>
+          <div class="self-secret-word" id="self-secret-word">???</div>
+          <div style="font-size: 0.84rem; opacity: 0.82;" id="self-secret-hint">
+            ห้ามพูดคำนี้เด็ดขาด! สังเกตคำถามเพื่อนแล้วหลอกล่อเพื่อนให้หลุดก่อน
+          </div>
+        </div>
+
+        <div class="row-between">
+          <h2 style="font-size: 1.05rem; font-weight: 800;">คำต้องห้ามของเพื่อนในวง</h2>
+          <span class="muted" style="font-size: 0.8rem;" id="tap-kill-hint">แตะการ์ดเพื่อแจ้งหลุด</span>
+        </div>
+
+        <div id="friends-word-list" class="stack-sm"></div>
+      </div>
+
+      <!-- Forehead Mode: Shield -> Tap to fullscreen -->
+      <div id="forehead-mode-container" class="stack-md hidden">
+        <div class="forehead-shield" id="btn-open-forehead">
+          <div style="font-size: 2.8rem;">📱</div>
+          <h2 style="font-size: 1.35rem; color: var(--gold);">โหมดแปะหน้าผาก</h2>
+          <p style="font-size: 0.94rem; max-width: 300px; opacity: 0.86;">
+            หันหน้าจอมือถือออกหาเพื่อนแล้วยกทาบหน้าผาก จากนั้น <strong>แตะหน้าจอนี้</strong> เพื่อแสดงคำต้องห้ามของคุณ
+          </p>
+          <span class="btn btn-primary">แตะเพื่อโชว์คำเต็มจอ</span>
+        </div>
+
+        <div class="card stack-sm" id="forehead-dead-card" style="display: none; text-align: center;">
+          <span class="badge badge-crimson" style="margin: 0 auto;">คุณตกรอบแล้ว</span>
+          <div style="font-size: 0.9rem;" class="muted">คำต้องห้ามของคุณคือ</div>
+          <div class="reveal-word" id="forehead-dead-word">-</div>
+        </div>
+      </div>
+
+      <!-- Mini Kill Feed -->
+      <div class="card stack-sm hidden" id="mobile-kill-feed-card">
+        <div style="font-weight: 700; font-size: 0.92rem;">🎯 ล่าสุดในรอบนี้</div>
+        <div id="mobile-kill-feed" class="stack-sm"></div>
+      </div>
+    </section>
+
+    <!-- ==================== GUESSING VIEW ==================== -->
+    <section id="view-guessing" class="stack-md hidden">
+      <div id="guess-alive-box" class="card stack-md">
+        <div style="text-align: center;">
+          <span class="badge badge-emerald">คุณอยู่รอดจนจบเวลา!</span>
+          <h1 style="font-size: 1.45rem; margin-top: 8px;">ทายคำต้องห้ามของคุณ!</h1>
+          <p class="muted" style="font-size: 0.88rem; margin-top: 4px;">
+            จากที่เพื่อนพยายามหลอกถามเมื่อกี้ คิดว่าคำบนหัวคุณคือคำว่าอะไร?
+          </p>
+        </div>
+
+        <form id="guess-form" class="stack-md">
+          <input
+            type="text"
+            id="guess-input"
+            class="input"
+            placeholder="พิมพ์คำต้องห้ามที่คุณคิด..."
+            maxlength="40"
+            required
+            autocomplete="off"
+            style="font-size: 1.15rem; text-align: center; font-weight: 700;"
+          />
+          <button type="submit" class="btn btn-primary btn-lg btn-block" id="btn-submit-guess">
+            ส่งคำทาย! 🎯
+          </button>
+        </form>
+
+        <div id="guess-submitted-banner" class="hidden" style="text-align: center; padding: 12px; background: var(--emerald-soft); border-radius: 12px;">
+          <div style="font-weight: 800; color: #197144;">✓ ส่งคำทายแล้ว: "<span id="guess-submitted-text"></span>"</div>
+          <div class="muted" style="font-size: 0.84rem; margin-top: 4px;">สามารถแก้ไขได้จนกว่า Host จะกดเปิดเฉลย</div>
+        </div>
+      </div>
+
+      <div id="guess-dead-box" class="card stack-sm hidden" style="text-align: center; padding: 28px 18px;">
+        <div style="font-size: 2.2rem;">👀</div>
+        <h2 style="font-size: 1.25rem;">รอผู้ที่เหลือรอดทายคำ...</h2>
+        <p class="muted" style="font-size: 0.9rem;">
+          คำของคุณรอบนี้คือ <strong id="guess-dead-word">-</strong> · เตรียมรอดูเฉลยบนจอใหญ่ได้เลย!
+        </p>
+      </div>
+    </section>
+
+    <!-- ==================== REVEAL VIEW ==================== -->
+    <section id="view-reveal" class="stack-md hidden">
+      <div class="card stack-sm" style="text-align: center;">
+        <span class="eyebrow">ROUND REVEAL</span>
+        <div class="muted" style="font-size: 0.9rem;">คำต้องห้ามของคุณในรอบนี้คือ</div>
+        <div class="reveal-word" id="reveal-self-word" style="font-size: 2.1rem;">-</div>
+        <div id="reveal-self-status" style="font-size: 0.94rem; font-weight: 700;"></div>
+      </div>
+
+      <div class="card stack-sm">
+        <div style="font-weight: 800;">คำของทุกคนในรอบนี้</div>
+        <div id="mobile-reveal-list" class="stack-sm"></div>
+      </div>
+
+      <div class="card stack-sm">
+        <div style="font-weight: 800;">🏆 อันดับคะแนน</div>
+        <div id="mobile-leaderboard" class="stack-sm"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== FOREHEAD FULLSCREEN OVERLAY ==================== -->
+  <div id="forehead-fullscreen" class="forehead-fullscreen hidden">
+    <div style="font-size: 0.9rem; letter-spacing: 0.1em; color: rgba(250,245,235,0.55); margin-bottom: 10px;">
+      คำต้องห้ามของฉัน
+    </div>
+    <div class="forehead-big-word" id="forehead-big-word">-</div>
+    <div class="forehead-hint">แตะที่หน้าจอเพื่อซ่อนกลับ</div>
+  </div>
+
+  <!-- ==================== REPORT KILL MODAL ==================== -->
+  <div id="mobile-kill-modal" class="modal-backdrop hidden">
+    <div class="modal-panel stack-md">
+      <div>
+        <span class="eyebrow" style="color: var(--crimson-deep);">แจ้งคนหลุดพูดคำ!</span>
+        <h3 style="font-size: 1.2rem; margin-top: 2px;">
+          <span id="mk-victim-name">เพื่อน</span> หลุดพูดคำว่า "<span id="mk-victim-word" style="color: var(--crimson-deep);"></span>"
+        </h3>
+        <p class="muted" style="font-size: 0.85rem; margin-top: 4px;">
+          ใครเป็นคนหลอกล่อสำเร็จ? (รับ +<span id="mk-pts">2</span> คะแนน)
+        </p>
+      </div>
+      <div id="mk-killer-options" class="killer-list"></div>
+      <button type="button" class="btn btn-ghost btn-block" id="btn-close-mk-modal">ยกเลิก</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/play.js"></script>
+</body>
+</html>
