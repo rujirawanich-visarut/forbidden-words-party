@@ -58,7 +58,7 @@
         paused: false,
         pausedRemainingSec: null,
       },
-      usedWords: {},
+      usedWords: [],
       killFeed: [],
       lastEvent: null,
     };
@@ -113,6 +113,10 @@
     const params = new URLSearchParams(global.location.search);
     if (params.get('backend') === 'firebase') return false;
     if (params.get('backend') === 'lan') return true;
+    const host = (global.location && global.location.hostname) || '';
+    if (host.endsWith('.web.app') || host.endsWith('.firebaseapp.com')) {
+      return false;
+    }
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 900);
@@ -537,7 +541,9 @@
       });
 
       const fullPool = WP.buildWordPool(ps.settings?.selectedPacks || ['general'], customWords);
-      const usedCount = Object.keys(ps.usedWords || {}).length;
+      const usedCount = Array.isArray(ps.usedWords)
+        ? ps.usedWords.length
+        : Object.keys(ps.usedWords || {}).length;
       const killFeed = Array.isArray(ps.killFeed) ? ps.killFeed : [];
 
       this.handlers.onState?.({
@@ -783,10 +789,13 @@
         );
       }
 
-      const usedMap = { ...(this.publicState.usedWords || {}) };
-      let fresh = fullPool.filter((w) => !usedMap[w]);
+      const prevUsed = Array.isArray(this.publicState.usedWords)
+        ? this.publicState.usedWords
+        : Object.keys(this.publicState.usedWords || {});
+      const usedSet = new Set(prevUsed);
+      let fresh = fullPool.filter((w) => !usedSet.has(w));
       if (fresh.length < activePlayers.length) {
-        for (const k of Object.keys(usedMap)) delete usedMap[k];
+        usedSet.clear();
         fresh = fullPool.slice();
       }
 
@@ -814,7 +823,7 @@
 
       activePlayers.forEach((p, idx) => {
         const word = dealt[idx];
-        usedMap[word] = true;
+        usedSet.add(word);
         updates[`secrets/${p.id}`] = word;
         updates[`players/${p.id}/inRound`] = true;
         updates[`players/${p.id}/alive`] = true;
@@ -823,7 +832,7 @@
         updates[`players/${p.id}/guessSubmitted`] = false;
         updates[`players/${p.id}/guessCorrect`] = false;
       });
-      updates['publicState/usedWords'] = usedMap;
+      updates['publicState/usedWords'] = Array.from(usedSet);
 
       await update(this._roomRef(), updates);
     }
@@ -1165,7 +1174,7 @@
               'publicState/round': 0,
               'publicState/roundFinalized': false,
               'publicState/killFeed': [],
-              'publicState/usedWords': {},
+              'publicState/usedWords': [],
               'publicState/timer': { endsAt: null, paused: false, pausedRemainingSec: null },
               secrets: null,
               guesses: null,

@@ -43,6 +43,14 @@ test('Firebase RTDB Security Rules enforce word privacy and anti-score-tampering
   assert.ok(secretRead.includes("alive').val() === false"));
   assert.ok(secretRead.includes("phase').val() === 'reveal'"));
 
+  // Host must have parent .write on collections cleared during startRound/reset (guesses, killRequests, secrets, customWords, players)
+  for (const node of ['players', 'secrets', 'guesses', 'customWords', 'killRequests']) {
+    assert.ok(
+      room[node] && typeof room[node]['.write'] === 'string' && room[node]['.write'].includes('meta/hostUid'),
+      `Parent node ${node} must grant Host .write permission so clearing/resetting never hits PERMISSION_DENIED`
+    );
+  }
+
   // Protected player fields cannot be modified by non-host
   const playerRules = room.players['$uid'];
   for (const field of ['score', 'kills', 'roundsSurvived', 'alive', 'inRound', 'guessCorrect']) {
